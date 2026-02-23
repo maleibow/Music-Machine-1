@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Orchid Web | Interactive Synthesizer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --orchid: #d946ef;
+            --orchid-glow: rgba(217, 70, 239, 0.5);
+            --bg-dark: #0f172a;
+            --panel-bg: #1e293b;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-dark);
+            color: #e2e8f0;
+            overflow-x: hidden;
+            user-select: none;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-dark); }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--orchid); }
+
+        /* Sleek Range Sliders */
+        input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; height: 16px; width: 16px; border-radius: 50%;
+            background: var(--orchid); cursor: pointer; margin-top: -6px;
+            box-shadow: 0 0 10px var(--orchid-glow); transition: transform 0.1s;
+        }
+        input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%; height: 4px; cursor: pointer; background: #334155; border-radius: 2px;
+        }
+        
+        /* Vertical Sliders (Wheels) */
+        .vertical-slider {
+            writing-mode: bt-lr; -webkit-appearance: slider-vertical;
+            width: 8px; height: 120px; padding: 0 5px;
+        }
+
+        /* Pad Styling */
+        .chord-pad { transition: all 0.1s ease-out; box-shadow: inset 0 0 0 1px #334155; }
+        .chord-pad:active, .chord-pad.active {
+            background-color: var(--orchid); color: white;
+            box-shadow: 0 0 20px var(--orchid-glow), inset 0 0 0 1px var(--orchid);
+            transform: scale(0.97);
+        }
+
+        /* Glassmorphism Panels */
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.05); border-radius: 1rem;
+        }
+
+        /* Power Overlay */
+        #power-overlay {
+            position: fixed; inset: 0; background: rgba(15, 23, 42, 0.95); z-index: 50;
+            display: flex; align-items: center; justify-content: center; backdrop-filter: blur(5px);
+            transition: opacity 0.5s ease;
+        }
+
+        /* Piano Keyboard CSS */
+        .piano-container { position: relative; width: 100%; height: 120px; display: flex; }
+        .white-key {
+            flex: 1; background: #f8fafc; border: 1px solid #94a3b8; border-radius: 0 0 6px 6px;
+            box-shadow: inset 0 -4px 5px rgba(0,0,0,0.2); position: relative; z-index: 1;
+            transition: background 0.1s; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 10px;
+            color: #64748b; font-weight: bold; font-size: 12px; cursor: pointer;
+        }
+        .black-key {
+            position: absolute; width: 8%; height: 60%; background: #0f172a;
+            border-radius: 0 0 4px 4px; border: 1px solid #000; box-shadow: inset 0 -4px 5px rgba(255,255,255,0.2);
+            z-index: 2; cursor: pointer; transition: background 0.1s; display: flex; align-items: flex-end; justify-content: center;
+            padding-bottom: 8px; color: #475569; font-size: 10px; font-weight: bold;
+        }
+        .white-key.active { background: #e879f9; box-shadow: inset 0 0 15px rgba(217, 70, 239, 0.5); color: white; }
+        .black-key.active { background: var(--orchid); box-shadow: 0 0 15px var(--orchid-glow); color: white; }
+        
+        .bk-1 { left: calc(12.5% - 4%); }
+        .bk-2 { left: calc(25.0% - 4%); }
+        .bk-3 { left: calc(50.0% - 4%); }
+        .bk-4 { left: calc(62.5% - 4%); }
+        .bk-5 { left: calc(75.0% - 4%); }
+    </style>
+</head>
+<body class="h-screen flex flex-col p-4 md:p-6 gap-4">
+
+    <!-- Start Overlay -->
+    <div id="power-overlay">
+        <button id="btn-power" class="px-8 py-4 bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-bold rounded-full text-xl shadow-[0_0_30px_rgba(217,70,239,0.6)] transition-all transform hover:scale-105">
+            Initialize Audio Engine
+        </button>
+    </div>
+
+    <!-- Header -->
+    <header class="flex justify-between items-center glass-panel p-4 shadow-lg shrink-0">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-full bg-fuchsia-500 shadow-[0_0_15px_rgba(217,70,239,0.8)]"></div>
+            <h1 class="text-2xl font-bold tracking-wider text-white">ORCHID<span class="text-fuchsia-400 font-light">WEB</span></h1>
+        </div>
+        
+        <div class="flex items-center gap-6 text-sm">
+            <div class="flex items-center gap-2">
+                <label class="text-slate-400">TEMPO</label>
+                <input type="number" id="bpm-input" value="120" class="w-16 bg-slate-800 text-white p-1 rounded border border-slate-600 text-center focus:border-fuchsia-500 outline-none">
+            </div>
+            <div class="flex items-center gap-2">
+                <label class="text-slate-400">ENGINE</label>
+                <select id="synth-engine" class="bg-slate-800 text-white p-1 rounded border border-slate-600 focus:border-fuchsia-500 outline-none cursor-pointer">
+                    <option value="sawtooth">Analog Subtractive</option>
+                    <option value="square">FM Pluck Mode</option>
+                    <option value="sine">Electric Piano</option>
+                </select>
+            </div>
+            <div class="w-3 h-3 rounded-full bg-red-500 transition-colors" id="midi-indicator" title="MIDI Activity"></div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-0">
+        
+        <!-- Left Column: Visualizer, Sequencing, Looper -->
+        <div class="lg:col-span-8 flex flex-col gap-4 overflow-y-auto pr-1">
+            
+            <!-- Dynamic Visualizer -->
+            <div class="glass-panel p-4 flex flex-col flex-1 min-h-[150px] relative overflow-hidden">
+                <div class="flex justify-between items-end mb-2">
+                    <h2 class="text-xs font-bold text-slate-400 tracking-widest uppercase">Dynamic Visualizer</h2>
+                    <span id="active-chord-display" class="text-fuchsia-400 font-bold text-lg">---</span>
+                </div>
+                <div class="flex-1 bg-slate-900 rounded-lg border border-slate-700 relative overflow-hidden">
+                    <canvas id="visualizer-canvas" class="absolute inset-0 w-full h-full"></canvas>
+                </div>
+            </div>
+
+            <!-- Performance Modules -->
+            <div class="glass-panel p-4 shrink-0 flex flex-col">
+                <h2 class="text-xs font-bold text-slate-400 tracking-widest uppercase mb-2">Groove & Arp</h2>
+                <div class="flex gap-4 h-28">
+                    <!-- Drum Machine -->
+                    <div class="flex-1 bg-slate-800 rounded p-3 flex flex-col justify-between border border-slate-700">
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="font-semibold text-slate-300">Internal Drums</span>
+                            <button id="btn-drums" class="w-10 h-5 bg-slate-600 rounded-full relative transition-colors duration-300">
+                                <div class="w-3 h-3 bg-white rounded-full absolute top-1 left-1 transition-transform duration-300" id="drum-toggle-knob"></div>
+                            </button>
+                        </div>
+                        <div class="grid grid-cols-2 gap-1 mt-auto">
+                            <button class="bg-slate-700 hover:bg-slate-600 rounded py-1 text-[10px] font-bold transition-colors" onclick="drums.setPattern('house')">House</button>
+                            <button class="bg-slate-700 hover:bg-slate-600 rounded py-1 text-[10px] font-bold transition-colors" onclick="drums.setPattern('trap')">Trap</button>
+                            <button class="bg-slate-700 hover:bg-slate-600 rounded py-1 text-[10px] font-bold transition-colors" onclick="drums.setPattern('motorik')">Motorik</button>
+                            <button class="bg-slate-700 hover:bg-slate-600 rounded py-1 text-[10px] font-bold transition-colors" onclick="drums.setPattern('postpunk')">Post-Punk</button>
+                        </div>
+                    </div>
+                    <!-- Arp -->
+                    <div class="flex-1 bg-slate-800 rounded p-3 flex flex-col justify-between border border-slate-700">
+                         <div class="flex justify-between items-center">
+                            <span class="font-semibold text-slate-300">Arpeggiator</span>
+                            <button id="btn-arp" class="w-10 h-5 bg-slate-600 rounded-full relative transition-colors duration-300">
+                                <div class="w-3 h-3 bg-white rounded-full absolute top-1 left-1 transition-transform duration-300" id="arp-toggle-knob"></div>
+                            </button>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="text-xs text-slate-400">Rate</span>
+                            <select id="arp-rate" class="bg-slate-900 text-xs p-1 rounded text-white flex-1 border border-slate-600">
+                                <option value="8">1/8</option>
+                                <option value="16" selected>1/16</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Phrase Looper -->
+            <div class="glass-panel p-4 shrink-0 flex flex-col">
+                <div class="flex justify-between items-center mb-2">
+                    <h2 class="text-xs font-bold text-slate-400 tracking-widest uppercase">8-Measure Phrase Looper</h2>
+                    <span class="text-[10px] text-slate-500 bg-slate-800 px-2 py-1 rounded">Sync: Host Tempo</span>
+                </div>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <!-- Slot 1 -->
+                    <div class="bg-slate-800 rounded p-2 border border-slate-700" id="loop-slot-0">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-[10px] font-bold text-slate-300">SLOT 1</span>
+                            <button class="text-[10px] text-slate-500 hover:text-red-400 transition-colors" onclick="looper.clearSlot(0)">CLEAR</button>
+                        </div>
+                        <div class="flex gap-1 h-8">
+                            <button class="flex-1 bg-red-900/50 hover:bg-red-800 text-red-400 text-[10px] font-bold rounded transition-colors btn-rec" onclick="looper.toggleRecord(0)">REC</button>
+                            <button class="flex-1 bg-slate-700 hover:bg-slate-600 text-slate-300 text-[10px] font-bold rounded transition-colors btn-play" onclick="looper.togglePlay(0)">PLAY</button>
+                        </div>
+                        <div class="h-1 bg-slate-900 w-full mt-2 rounded overflow-hidden">
+                            <div class="h-full bg-fuchsia-500 w-0 transition-all duration-75" id="loop-prog-0"></div>
+                        </div>
+                    </div>
+                    <!-- Slot 2 -->
+                    <div class="bg-slate-800 rounded p-2 border border-slate-700" id="loop-slot-1">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-[10px] font-bold text-slate-300">SLOT 2</span>
+                            <button class="text-[10px] text-slate-500 hover:text-red-400 transition-colors" onclick="looper.clearSlot(1)">CLEAR</button>
+                        </div>
+                        <div class="flex gap-1 h-8">
+                            <button class="flex-1 bg-red-900/50 hover:bg-red-800 text-red-400 text-[10px] font-bold rounded transition-colors btn-rec" onclick="looper.toggleRecord(1)">REC</button>
+                            <button class="flex-1 bg-slate-700 hover:bg-slate-600 text-slate-300 text-[10px] font-bold rounded transition-colors btn-play" onclick="looper.togglePlay(1)">PLAY</button>
+                        </div>
+                        <div class="h-1 bg-slate-900 w-full mt-2 rounded overflow-hidden">
+                            <div class="h-full bg-fuchsia-500 w-0 transition-all duration-75" id="loop-prog-1"></div>
+                        </div>
+                    </div>
+                    <!-- Slot 3 -->
+                    <div class="bg-slate-800 rounded p-2 border border-slate-700" id="loop-slot-2">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-[10px] font-bold text-slate-300">SLOT 3</span>
+                            <button class="text-[10px] text-slate-500 hover:text-red-400 transition-colors" onclick="looper.clearSlot(2)">CLEAR</button>
+                        </div>
+                        <div class="flex gap-1 h-8">
+                            <button class="flex-1 bg-red-900/50 hover:bg-red-800 text-red-400 text-[10px] font-bold rounded transition-colors btn-rec" onclick="looper.toggleRecord(2)">REC</button>
+                            <button class="flex-1 bg-slate-700 hover:bg-slate-600 text-slate-300 text-[10px] font-bold rounded transition-colors btn-play" onclick="looper.togglePlay(2)">PLAY</button>
+                        </div>
+                        <div class="h-1 bg-slate-900 w-full mt-2 rounded overflow-hidden">
+                            <div class="h-full bg-fuchsia-500 w-0 transition-all duration-75" id="loop-prog-2"></div>
+                        </div>
+                    </div>
+                    <!-- Slot 4 -->
+                    <div class="bg-slate-800 rounded p-2 border border-slate-700" id="loop-slot-3">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-[10px] font-bold text-slate-300">SLOT 4</span>
+                            <button class="text-[10px] text-slate-500 hover:text-red-400 transition-colors" onclick="looper.clearSlot(3)">CLEAR</button>
+                        </div>
+                        <div class="flex gap-1 h-8">
+                            <button class="flex-1 bg-red-900/50 hover:bg-red-800 text-red-400 text-[10px] font-bold rounded transition-colors btn-rec" onclick="looper.toggleRecord(3)">REC</button>
+                            <button class="flex-1 bg-slate-700 hover:bg-slate-600 text-slate-300 text-[10px] font-bold rounded transition-colors btn-play" onclick="looper.togglePlay(3)">PLAY</button>
+                        </div>
+                        <div class="h-1 bg-slate-900 w-full mt-2 rounded overflow-hidden">
+                            <div class="h-full bg-fuchsia-500 w-0 transition-all duration-75" id="loop-prog-3"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Right Column: Chords, Macros -->
+        <div class="lg:col-span-4 flex flex-col gap-4 overflow-y-auto pr-1">
+            
+            <!-- Pad Chord Generator -->
+            <div class="glass-panel p-4 flex flex-col shrink-0">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xs font-bold text-slate-400 tracking-widest uppercase">Fixed Pad Generator</h2>
+                </div>
+
+                <!-- Toggles -->
+                <div class="grid grid-cols-4 gap-2 mb-4">
+                    <button class="ext-toggle bg-slate-800 rounded p-1 text-xs border border-slate-700 hover:border-slate-500" data-ext="none">Triad</button>
+                    <button class="ext-toggle bg-slate-800 rounded p-1 text-xs border border-slate-700 hover:border-slate-500 active bg-fuchsia-900 border-fuchsia-500 text-white" data-ext="7">7th</button>
+                    <button class="ext-toggle bg-slate-800 rounded p-1 text-xs border border-slate-700 hover:border-slate-500" data-ext="9">9th</button>
+                    <div class="flex flex-col items-center justify-center text-[10px] text-slate-400 uppercase bg-slate-800 border border-slate-700 rounded p-1">
+                        Active Type
+                    </div>
+                </div>
+
+                <!-- Trigger Pads -->
+                <div class="grid grid-cols-2 gap-3 aspect-[4/3]">
+                    <button class="chord-pad pad-type-selector active bg-fuchsia-900 border border-fuchsia-500 rounded-xl flex flex-col items-center justify-center text-sm font-bold shadow-[0_0_15px_rgba(217,70,239,0.3)] text-white" data-type="major">
+                        Major <span class="text-[10px] font-normal opacity-75 mt-1">Pad 1</span>
+                    </button>
+                    <button class="chord-pad pad-type-selector bg-slate-800 rounded-xl flex flex-col items-center justify-center text-sm font-bold text-slate-300" data-type="minor">
+                        Minor <span class="text-[10px] font-normal opacity-75 mt-1">Pad 2</span>
+                    </button>
+                    <button class="chord-pad pad-type-selector bg-slate-800 rounded-xl flex flex-col items-center justify-center text-sm font-bold text-slate-300" data-type="sus4">
+                        Sus 4 <span class="text-[10px] font-normal opacity-75 mt-1">Pad 3</span>
+                    </button>
+                    <button class="chord-pad pad-type-selector bg-slate-800 rounded-xl flex flex-col items-center justify-center text-sm font-bold text-slate-300" data-type="dim">
+                        Diminished <span class="text-[10px] font-normal opacity-75 mt-1">Pad 4</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Wheels & FX Macros -->
+            <div class="glass-panel p-4 flex flex-col flex-1 min-h-[150px]">
+                <h2 class="text-xs font-bold text-slate-400 tracking-widest uppercase mb-4">Voicing & Macros</h2>
+                
+                <div class="flex gap-4 h-full items-center">
+                    <!-- Wheels -->
+                    <div class="flex gap-3 justify-center bg-slate-900 p-3 rounded-lg border border-slate-700 h-full">
+                        <div class="flex flex-col items-center justify-center gap-1">
+                            <input type="range" id="wheel-octave" min="-2" max="2" value="0" step="1" class="vertical-slider">
+                            <span class="text-[9px] text-slate-400 font-bold">OCT</span>
+                        </div>
+                        <div class="flex flex-col items-center justify-center gap-1">
+                            <input type="range" id="wheel-bass" min="0" max="1" value="0.8" step="0.1" class="vertical-slider">
+                            <span class="text-[9px] text-slate-400 font-bold">BASS</span>
+                        </div>
+                    </div>
+
+                    <!-- Macro Knobs -->
+                    <div class="flex-1 flex flex-col justify-around gap-2 bg-slate-900 p-3 rounded-lg border border-slate-700 h-full">
+                        <div>
+                            <div class="flex justify-between text-xs mb-1"><span class="text-slate-300">Cutoff</span><span id="val-cutoff" class="text-fuchsia-400">2000Hz</span></div>
+                            <input type="range" id="macro-cutoff" min="100" max="8000" value="2000">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1"><span class="text-slate-300">Resonance</span><span id="val-res" class="text-fuchsia-400">5</span></div>
+                            <input type="range" id="macro-res" min="0" max="20" value="5">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1"><span class="text-slate-300">Delay</span><span id="val-delay" class="text-fuchsia-400">20%</span></div>
+                            <input type="range" id="macro-delay" min="0" max="1" step="0.05" value="0.2">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Bottom Row: Smart Key Engine & Virtual Keyboard -->
+        <div class="lg:col-span-12 glass-panel p-4 flex flex-col md:flex-row gap-6 items-center shrink-0">
+            
+            <!-- Smart Key Config -->
+            <div class="flex flex-col gap-3 w-full md:w-64 bg-slate-900 p-3 rounded-lg border border-slate-700 shrink-0">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-xs font-bold text-slate-400 tracking-widest uppercase">Keyboard Engine</h2>
+                    <!-- Toggle Switch -->
+                    <div class="flex items-center gap-2 cursor-pointer" id="btn-smartkey" title="Toggle Free Mode / Smart Key">
+                        <span class="text-[10px] font-bold" id="label-free">FREE</span>
+                        <div class="w-8 h-4 bg-fuchsia-500 rounded-full relative transition-colors duration-300">
+                            <div class="w-3 h-3 bg-white rounded-full absolute top-0.5 left-0.5 transition-transform duration-300 translate-x-4" id="smartkey-toggle-knob"></div>
+                        </div>
+                        <span class="text-[10px] font-bold text-fuchsia-400" id="label-smart">SMART</span>
+                    </div>
+                </div>
+                
+                <div class="flex gap-2">
+                    <select id="global-key" class="flex-1 bg-slate-800 text-white text-sm p-1 rounded border border-slate-600 focus:border-fuchsia-500 outline-none font-bold">
+                        <option value="60">C</option><option value="61">C#</option><option value="62">D</option><option value="63">D#</option>
+                        <option value="64">E</option><option value="65">F</option><option value="66">F#</option><option value="67">G</option>
+                        <option value="68">G#</option><option value="69">A</option><option value="70">A#</option><option value="71">B</option>
+                    </select>
+                    <select id="global-scale" class="flex-1 bg-slate-800 text-white text-sm p-1 rounded border border-slate-600 focus:border-fuchsia-500 outline-none">
+                        <option value="major">Major</option>
+                        <option value="minor">Minor</option>
+                    </select>
+                </div>
+                <div class="text-[10px] text-slate-500 leading-tight" id="smart-desc">
+                    Smart Mode: Forces PC keys to play diatonic chords in the selected scale.
+                </div>
+            </div>
+
+            <!-- Virtual Keyboard -->
+            <div class="piano-container flex-1 min-w-0" id="virtual-keyboard">
+                <!-- White Keys -->
+                <div class="white-key" data-key="a" data-midi="60">A</div>
+                <div class="white-key" data-key="s" data-midi="62">S</div>
+                <div class="white-key" data-key="d" data-midi="64">D</div>
+                <div class="white-key" data-key="f" data-midi="65">F</div>
+                <div class="white-key" data-key="g" data-midi="67">G</div>
+                <div class="white-key" data-key="h" data-midi="69">H</div>
+                <div class="white-key" data-key="j" data-midi="71">J</div>
+                <div class="white-key" data-key="k" data-midi="72">K</div>
+                
+                <!-- Black Keys -->
+                <div class="black-key bk-1" data-key="w" data-midi="61">W</div>
+                <div class="black-key bk-2" data-key="e" data-midi="63">E</div>
+                <div class="black-key bk-3" data-key="t" data-midi="66">T</div>
+                <div class="black-key bk-4" data-key="y" data-midi="68">Y</div>
+                <div class="black-key bk-5" data-key="u" data-midi="70">U</div>
+            </div>
+            
+        </div>
+
+    </main>
+
+    <script>
+        // --- Core Audio Engine Setup ---
+        let audioCtx;
+        let masterGain, delayNode, delayFeedback, filterNode;
+        
+        const state = {
+            bpm: 120, engine: 'sawtooth',
+            globalKey: 60, // C4
+            globalScale: 'major',
+            smartKeyLocked: true, 
+            activeFreeType: 'major', 
+            extension: '7', octaveShift: 0, bassVolume: 0.8,
+            isPlayingDrums: false, isArpActive: false,
+            activeNotes: []
+        };
+
+        const noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+        const chords = { major: [0, 4, 7], minor: [0, 3, 7], sus4: [0, 5, 7], dim: [0, 3, 6] };
+        const extensions = {
+            'none': [], '6': [9],
+            '7': { major: [11], minor: [10], sus4: [10], dim: [9] },
+            '9': { major: [11, 14], minor: [10, 14], sus4: [10, 14], dim: [9, 14] }
+        };
+        const scales = {
+            major: [0, 2, 4, 5, 7, 9, 11],
+            minor: [0, 2, 3, 5, 7, 8, 10]
+        };
+
+        // Initialize Audio
+        document.getElementById('btn-power').addEventListener('click', () => {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            masterGain = audioCtx.createGain(); masterGain.gain.value = 0.6;
+            
+            filterNode = audioCtx.createBiquadFilter(); filterNode.type = "lowpass";
+            filterNode.frequency.value = 2000; filterNode.Q.value = 5;
+
+            delayNode = audioCtx.createDelay(2.0); delayFeedback = audioCtx.createGain();
+            updateDelayTime(); delayFeedback.gain.value = 0.16;
+            const delayDryWet = audioCtx.createGain(); delayDryWet.gain.value = 0.2;
+
+            filterNode.connect(masterGain); filterNode.connect(delayNode);
+            delayNode.connect(delayFeedback); delayFeedback.connect(delayNode);
+            delayNode.connect(delayDryWet); delayDryWet.connect(masterGain);
+            masterGain.connect(audioCtx.destination);
+
+            document.getElementById('power-overlay').style.opacity = '0';
+            setTimeout(() => document.getElementById('power-overlay').remove(), 500);
+
+            requestAnimationFrame(drawVisualizer);
+        });
+
+        function midiToFreq(midi) { return 440 * Math.pow(2, (midi - 69) / 12); }
+
+        class SynthVoice {
+            constructor(midiNote, type = 'sawtooth', isBass = false) {
+                if (!audioCtx) return;
+                this.osc = audioCtx.createOscillator(); this.gainEnv = audioCtx.createGain();
+                this.osc.type = isBass ? 'triangle' : type;
+                this.osc.frequency.setValueAtTime(midiToFreq(midiNote), audioCtx.currentTime);
+
+                this.gainEnv.gain.setValueAtTime(0, audioCtx.currentTime);
+                this.gainEnv.gain.linearRampToValueAtTime(isBass ? state.bassVolume : 0.4, audioCtx.currentTime + 0.05);
+                this.gainEnv.gain.exponentialRampToValueAtTime(isBass ? state.bassVolume * 0.8 : 0.2, audioCtx.currentTime + 0.3);
+
+                this.osc.connect(this.gainEnv); this.gainEnv.connect(filterNode);
+                this.osc.start(); this.midiNote = midiNote;
+            }
+            release() {
+                if (!audioCtx) return;
+                this.gainEnv.gain.cancelScheduledValues(audioCtx.currentTime);
+                this.gainEnv.gain.setValueAtTime(this.gainEnv.gain.value, audioCtx.currentTime);
+                this.gainEnv.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+                setTimeout(() => { this.osc.stop(); this.osc.disconnect(); this.gainEnv.disconnect(); }, 500);
+            }
+        }
+
+        let playingChords = {}; 
+
+        // --- Chord Builders ---
+        function getFreeModeChord(rootMidi, type, ext) {
+            let notes = [...chords[type]].map(n => n + rootMidi + (state.octaveShift * 12));
+            if (ext !== 'none') {
+                let extNotes = (ext === '6') ? extensions['6'] : extensions[ext][type];
+                extNotes.forEach(n => notes.push(rootMidi + (state.octaveShift * 12) + n));
+            }
+            return notes;
+        }
+
+        function getDiatonicChord(inputMidi) {
+            const scaleInts = scales[state.globalScale];
+            const keyBase = state.globalKey % 12;
+            let fullScale = [];
+            for (let oct = -2; oct <= 8; oct++) scaleInts.forEach(int => fullScale.push(keyBase + (oct * 12) + int));
+
+            let closestIdx = 0; let minDiff = Infinity;
+            for(let i=0; i<fullScale.length; i++) {
+                if(fullScale[i] >= 0 && fullScale[i] <= 127) {
+                    let diff = Math.abs(fullScale[i] - inputMidi);
+                    if(diff < minDiff) { minDiff = diff; closestIdx = i; }
+                }
+            }
+
+            let notes = [];
+            notes.push(fullScale[closestIdx] + (state.octaveShift * 12));
+            notes.push(fullScale[closestIdx + 2] + (state.octaveShift * 12));
+            notes.push(fullScale[closestIdx + 4] + (state.octaveShift * 12));
+
+            if(state.extension === '7' || state.extension === '9') notes.push(fullScale[closestIdx + 6] + (state.octaveShift * 12));
+            if(state.extension === '9') notes.push(fullScale[closestIdx + 8] + (state.octaveShift * 12));
+            if(state.extension === '6') notes.push(fullScale[closestIdx + 5] + (state.octaveShift * 12));
+            return { notes, root: notes[0] };
+        }
+
+        function determineChordName(notesArr) {
+            if(notesArr.length < 3) return "Note";
+            let root = notesArr[0], third = notesArr[1] - root, fifth = notesArr[2] - root, type = "";
+            if(third === 4 && fifth === 7) type = "Major";
+            else if(third === 3 && fifth === 7) type = "Minor";
+            else if(third === 3 && fifth === 6) type = "Dim";
+            else if(third === 5 && fifth === 7) type = "Sus4";
+            
+            let name = noteNames[root % 12] + " " + type;
+            if(notesArr.length > 3) {
+                let ext = notesArr[3] - root;
+                if(ext === 10 || ext === 11) name += (state.extension === '9' ? " 9" : " 7");
+                if(ext === 9) name += (type==="Dim" ? " 7" : " 6"); 
+            }
+            return name;
+        }
+
+        // --- Triggering Engine ---
+        function triggerChord(sourceId, baseMidi, forceType = null, fromLooper = false) {
+            if (!audioCtx) return;
+            if (playingChords[sourceId]) return;
+
+            document.getElementById('midi-indicator').classList.add('bg-fuchsia-500');
+            document.getElementById('midi-indicator').classList.remove('bg-red-500');
+
+            let notesToPlay = [];
+            let displayRootMidi = baseMidi;
+            let chordNameStr = "";
+
+            if (forceType) {
+                notesToPlay = getFreeModeChord(baseMidi, forceType, state.extension);
+                chordNameStr = noteNames[baseMidi % 12] + " " + forceType.charAt(0).toUpperCase() + forceType.slice(1) + (state.extension!=='none' ? ' '+state.extension : '');
+            } else {
+                if (state.smartKeyLocked) {
+                    const diaData = getDiatonicChord(baseMidi);
+                    notesToPlay = diaData.notes;
+                    displayRootMidi = diaData.root;
+                    chordNameStr = determineChordName(diaData.notes) + " (Smart)";
+                } else {
+                    notesToPlay = getFreeModeChord(baseMidi, state.activeFreeType, state.extension);
+                    displayRootMidi = baseMidi;
+                    chordNameStr = noteNames[baseMidi % 12] + " " + state.activeFreeType.charAt(0).toUpperCase() + state.activeFreeType.slice(1) + (state.extension!=='none' ? ' '+state.extension : '');
+                }
+            }
+
+            document.getElementById('active-chord-display').innerText = chordNameStr;
+
+            let bassMidi = displayRootMidi - 12;
+
+            if (state.isArpActive && !fromLooper) {
+                arp.setNotes(sourceId, notesToPlay, bassMidi);
+                playingChords[sourceId] = { isArp: true };
+            } else {
+                let voices = [];
+                notesToPlay.forEach(midi => {
+                    voices.push(new SynthVoice(midi, state.engine));
+                    state.activeNotes.push({midi, time: Date.now(), isBass: false});
+                });
+                let bassV = new SynthVoice(bassMidi, 'sawtooth', true);
+                state.activeNotes.push({midi: bassMidi, time: Date.now(), isBass: true});
+                playingChords[sourceId] = { voices, bassV };
+            }
+
+            if (!fromLooper) {
+                looper.recordEvent({ type: 'on', sourceId, baseMidi, forceType });
+            }
+        }
+
+        function releaseChord(sourceId, fromLooper = false) {
+            if (!audioCtx || !playingChords[sourceId]) return;
+            
+            if (playingChords[sourceId].isArp) {
+                arp.removeNotes(sourceId);
+            } else {
+                playingChords[sourceId].voices.forEach(v => v.release());
+                if (playingChords[sourceId].bassV) playingChords[sourceId].bassV.release();
+            }
+            delete playingChords[sourceId];
+
+            if (Object.keys(playingChords).length === 0) {
+                document.getElementById('midi-indicator').classList.remove('bg-fuchsia-500');
+                document.getElementById('midi-indicator').classList.add('bg-red-500');
+            }
+
+            if (!fromLooper) {
+                looper.recordEvent({ type: 'off', sourceId });
+            }
+        }
+
+        // --- 8-Measure Phrase Looper ---
+        class PhraseLooper {
+            constructor() {
+                this.slots = [ this.createSlot(), this.createSlot(), this.createSlot(), this.createSlot() ];
+                this.updateInterval = setInterval(() => this.updateUI(), 50);
+            }
+            createSlot() {
+                return { state: 'empty', events: [], startTime: 0, loopLengthMs: 0, playbackTimers: [], loopTimer: null, uiStartTime: 0 };
+            }
+            getLoopLength() {
+                return (8 * 4) * (60000 / state.bpm); // 8 measures (4 beats per measure) converted to ms
+            }
+            toggleRecord(idx) {
+                const slot = this.slots[idx];
+                if (slot.state === 'empty' || slot.state === 'stopped' || slot.state === 'playing') {
+                    this.stopPlayback(idx);
+                    slot.state = 'recording';
+                    slot.events = [];
+                    slot.startTime = Date.now();
+                    slot.uiStartTime = slot.startTime;
+                    slot.loopLengthMs = this.getLoopLength();
+                    
+                    slot.loopTimer = setTimeout(() => this.finishRecordingAndPlay(idx), slot.loopLengthMs);
+                } else if (slot.state === 'recording') {
+                    this.clearSlot(idx); // Cancel if hit again while recording
+                }
+            }
+            finishRecordingAndPlay(idx) {
+                const slot = this.slots[idx];
+                if (slot.state !== 'recording') return;
+                
+                // Auto-close any hanging notes at the end of recording
+                const activeSources = new Set();
+                slot.events.forEach(ev => {
+                    if (ev.type === 'on') activeSources.add(ev.sourceId);
+                    if (ev.type === 'off') activeSources.delete(ev.sourceId);
+                });
+                activeSources.forEach(sourceId => {
+                    slot.events.push({ type: 'off', sourceId, time: slot.loopLengthMs - 10 });
+                });
+
+                slot.state = 'playing';
+                this.scheduleLoop(idx);
+            }
+            togglePlay(idx) {
+                const slot = this.slots[idx];
+                if (slot.state === 'playing') {
+                    slot.state = 'stopped';
+                    this.stopPlayback(idx);
+                } else if (slot.state === 'stopped' && slot.events.length > 0) {
+                    slot.state = 'playing';
+                    this.scheduleLoop(idx);
+                }
+            }
+            scheduleLoop(idx) {
+                const slot = this.slots[idx];
+                if (slot.state !== 'playing') return;
+                slot.uiStartTime = Date.now();
+
+                slot.events.forEach(ev => {
+                    let t = setTimeout(() => {
+                        if (slot.state !== 'playing') return;
+                        if (ev.type === 'on') triggerChord(`loop-${idx}-${ev.sourceId}`, ev.baseMidi, ev.forceType, true);
+                        else releaseChord(`loop-${idx}-${ev.sourceId}`, true);
+                    }, ev.time);
+                    slot.playbackTimers.push(t);
+                });
+
+                slot.loopTimer = setTimeout(() => this.scheduleLoop(idx), slot.loopLengthMs);
+            }
+            stopPlayback(idx) {
+                const slot = this.slots[idx];
+                if (slot.loopTimer) clearTimeout(slot.loopTimer);
+                slot.playbackTimers.forEach(t => clearTimeout(t));
+                slot.playbackTimers = [];
+                Object.keys(playingChords).forEach(key => {
+                    if (key.startsWith(`loop-${idx}-`)) releaseChord(key, true);
+                });
+            }
+            clearSlot(idx) {
+                this.stopPlayback(idx);
+                const slot = this.slots[idx];
+                slot.state = 'empty';
+                slot.events = [];
+            }
+            recordEvent(ev) {
+                this.slots.forEach(slot => {
+                    if (slot.state === 'recording') {
+                        slot.events.push({ ...ev, time: Date.now() - slot.startTime });
+                    }
+                });
+            }
+            updateUI() {
+                this.slots.forEach((slot, idx) => {
+                    const el = document.getElementById(`loop-slot-${idx}`);
+                    const btnRec = el.querySelector('.btn-rec');
+                    const btnPlay = el.querySelector('.btn-play');
+                    const prog = document.getElementById(`loop-prog-${idx}`);
+
+                    btnRec.classList.remove('bg-red-600', 'text-white', 'animate-pulse');
+                    btnRec.classList.add('bg-red-900/50', 'text-red-400');
+                    btnPlay.classList.remove('bg-fuchsia-600', 'text-white');
+                    btnPlay.classList.add('bg-slate-700', 'text-slate-300');
+
+                    if (slot.state === 'empty') {
+                        btnPlay.style.opacity = '0.5'; btnPlay.style.pointerEvents = 'none';
+                        prog.style.width = '0%'; prog.className = 'h-full w-0 transition-all duration-75';
+                    } else if (slot.state === 'recording') {
+                        btnRec.classList.add('bg-red-600', 'text-white', 'animate-pulse');
+                        btnRec.classList.remove('bg-red-900/50', 'text-red-400');
+                        btnPlay.style.opacity = '0.5'; btnPlay.style.pointerEvents = 'none';
+                        prog.className = 'h-full bg-red-500 transition-all duration-75';
+                        prog.style.width = `${Math.min(100, ((Date.now() - slot.uiStartTime) / slot.loopLengthMs) * 100)}%`;
+                    } else if (slot.state === 'playing') {
+                        btnPlay.style.opacity = '1'; btnPlay.style.pointerEvents = 'auto';
+                        btnPlay.classList.add('bg-fuchsia-600', 'text-white');
+                        btnPlay.classList.remove('bg-slate-700', 'text-slate-300');
+                        prog.className = 'h-full bg-fuchsia-500 transition-all duration-75';
+                        prog.style.width = `${Math.min(100, ((Date.now() - slot.uiStartTime) / slot.loopLengthMs) * 100)}%`;
+                    } else if (slot.state === 'stopped') {
+                        btnPlay.style.opacity = '1'; btnPlay.style.pointerEvents = 'auto';
+                        prog.style.width = '0%';
+                    }
+                });
+            }
+        }
+        const looper = new PhraseLooper();
+
+        // --- Hardware Keyboard Listeners (Fixed Focus Bug) ---
+        const keyMidiMap = {
+            'a': 60, 'w': 61, 's': 62, 'e': 63, 'd': 64, 'f': 65, 't': 66, 'g': 67, 'y': 68, 'h': 69, 'u': 70, 'j': 71, 'k': 72
+        };
+        const activePCKeys = new Set();
+
+        window.addEventListener('keydown', (e) => {
+            const activeElement = document.activeElement;
+            // Only ignore keys if user is actively typing in a text or number field (like BPM)
+            if (activeElement.tagName === 'INPUT' && (activeElement.type === 'number' || activeElement.type === 'text')) return;
+
+            const char = e.key.toLowerCase();
+            if (keyMidiMap[char] && !activePCKeys.has(char)) {
+                e.preventDefault(); // Prevent sliders or dropdowns from hijacking the keyboard stroke
+                activePCKeys.add(char);
+                const keyEl = document.querySelector(`[data-key="${char}"]`);
+                if(keyEl) keyEl.classList.add('active');
+                triggerChord('pc-'+char, keyMidiMap[char]);
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const char = e.key.toLowerCase();
+            if (activePCKeys.has(char)) {
+                activePCKeys.delete(char);
+                const keyEl = document.querySelector(`[data-key="${char}"]`);
+                if(keyEl) keyEl.classList.remove('active');
+                releaseChord('pc-'+char);
+            }
+        });
+
+        // --- Pad & UI Events ---
+        document.querySelectorAll('.pad-type-selector').forEach(pad => {
+            pad.addEventListener('mousedown', (e) => {
+                document.querySelectorAll('.pad-type-selector').forEach(p => {
+                    p.classList.remove('active', 'bg-fuchsia-900', 'border-fuchsia-500', 'text-white', 'shadow-[0_0_15px_rgba(217,70,239,0.3)]');
+                    p.classList.add('bg-slate-800', 'text-slate-300', 'border-transparent');
+                });
+                pad.classList.add('active', 'bg-fuchsia-900', 'border-fuchsia-500', 'text-white', 'shadow-[0_0_15px_rgba(217,70,239,0.3)]');
+                pad.classList.remove('bg-slate-800', 'text-slate-300', 'border-transparent');
+                state.activeFreeType = pad.dataset.type;
+                triggerChord('pad-'+pad.dataset.type, state.globalKey, pad.dataset.type);
+            });
+            pad.addEventListener('mouseup', () => releaseChord('pad-'+pad.dataset.type));
+            pad.addEventListener('mouseleave', () => releaseChord('pad-'+pad.dataset.type));
+        });
+
+        document.querySelectorAll('.ext-toggle').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                document.querySelectorAll('.ext-toggle').forEach(b => b.classList.remove('active', 'bg-fuchsia-900', 'border-fuchsia-500', 'text-white'));
+                e.target.classList.add('active', 'bg-fuchsia-900', 'border-fuchsia-500', 'text-white');
+                state.extension = e.target.dataset.ext;
+            });
+        });
+
+        document.getElementById('global-key').addEventListener('change', (e) => state.globalKey = parseInt(e.target.value));
+        document.getElementById('global-scale').addEventListener('change', (e) => state.globalScale = e.target.value);
+        
+        const btnSmartKey = document.getElementById('btn-smartkey');
+        const knobSmartKey = document.getElementById('smartkey-toggle-knob');
+        btnSmartKey.addEventListener('click', () => {
+            state.smartKeyLocked = !state.smartKeyLocked;
+            if(state.smartKeyLocked) {
+                knobSmartKey.style.transform = 'translateX(16px)';
+                btnSmartKey.querySelector('.bg-slate-600')?.classList.replace('bg-slate-600', 'bg-fuchsia-500');
+                btnSmartKey.querySelector('.bg-slate-500')?.classList.replace('bg-slate-500', 'bg-fuchsia-500'); 
+                btnSmartKey.children[1].classList.add('bg-fuchsia-500'); btnSmartKey.children[1].classList.remove('bg-slate-500');
+                document.getElementById('label-smart').classList.add('text-fuchsia-400');
+                document.getElementById('label-free').classList.remove('text-slate-200');
+                document.getElementById('smart-desc').innerText = "Smart Mode: Forces PC keys to play diatonic chords in the selected scale.";
+            } else {
+                knobSmartKey.style.transform = 'translateX(0)';
+                btnSmartKey.children[1].classList.add('bg-slate-500'); btnSmartKey.children[1].classList.remove('bg-fuchsia-500');
+                document.getElementById('label-smart').classList.remove('text-fuchsia-400');
+                document.getElementById('label-free').classList.add('text-slate-200');
+                document.getElementById('smart-desc').innerText = "Free Mode: PC keys trigger the raw root note using the active pad's chord type.";
+            }
+        });
+
+        document.querySelectorAll('#virtual-keyboard div').forEach(keyEl => {
+            keyEl.addEventListener('mousedown', () => {
+                keyEl.classList.add('active');
+                triggerChord('kbd-'+keyEl.dataset.midi, parseInt(keyEl.dataset.midi));
+            });
+            keyEl.addEventListener('mouseup', () => {
+                keyEl.classList.remove('active'); releaseChord('kbd-'+keyEl.dataset.midi);
+            });
+            keyEl.addEventListener('mouseleave', () => {
+                keyEl.classList.remove('active'); releaseChord('kbd-'+keyEl.dataset.midi);
+            });
+        });
+
+        // --- Arp & Drums ---
+        document.getElementById('bpm-input').addEventListener('change', (e) => {
+            state.bpm = e.target.value; updateDelayTime();
+            if(state.isPlayingDrums) { drums.toggle(); drums.toggle(); }
+            if(state.isArpActive) arp.updateRate();
+        });
+        document.getElementById('synth-engine').addEventListener('change', (e) => state.engine = e.target.value);
+        document.getElementById('wheel-octave').addEventListener('input', (e) => state.octaveShift = parseInt(e.target.value));
+        document.getElementById('wheel-bass').addEventListener('input', (e) => state.bassVolume = parseFloat(e.target.value));
+        document.getElementById('macro-cutoff').addEventListener('input', (e) => {
+            if(filterNode) filterNode.frequency.value = e.target.value;
+            document.getElementById('val-cutoff').innerText = `${e.target.value}Hz`;
+        });
+        document.getElementById('macro-res').addEventListener('input', (e) => {
+            if(filterNode) filterNode.Q.value = e.target.value;
+            document.getElementById('val-res').innerText = e.target.value;
+        });
+        document.getElementById('macro-delay').addEventListener('input', (e) => {
+            if(delayFeedback) delayFeedback.gain.value = parseFloat(e.target.value) * 0.8; 
+            document.getElementById('val-delay').innerText = `${Math.round(e.target.value * 100)}%`;
+        });
+
+        function updateDelayTime() { if(delayNode) delayNode.delayTime.value = (60 / state.bpm) * 0.75; }
+
+        class Arpeggiator {
+            constructor() { this.activeSources = {}; this.currentStep = 0; this.intervalId = null; this.lastVoice = null; this.lastBassVoice = null; }
+            updateRate() { if (this.intervalId) { clearInterval(this.intervalId); this.start(); } }
+            start() {
+                if (this.intervalId) return;
+                const rateStr = document.getElementById('arp-rate').value; 
+                this.intervalId = setInterval(() => this.tick(), (60000 / state.bpm) / (parseInt(rateStr) / 4));
+            }
+            stop() {
+                if (this.intervalId) { clearInterval(this.intervalId); this.intervalId = null; }
+                if (this.lastVoice) { this.lastVoice.release(); this.lastVoice = null; }
+                if (this.lastBassVoice) { this.lastBassVoice.release(); this.lastBassVoice = null; }
+                this.currentStep = 0;
+            }
+            setNotes(sourceId, notes, bassMidi) {
+                this.activeSources[sourceId] = { notes: [...notes].sort((a,b)=>a-b), bass: bassMidi };
+                if (!this.intervalId) this.start();
+            }
+            removeNotes(sourceId) {
+                delete this.activeSources[sourceId];
+                if (Object.keys(this.activeSources).length === 0) this.stop();
+            }
+            tick() {
+                if(!audioCtx) return;
+                const sources = Object.values(this.activeSources);
+                if (sources.length === 0) return;
+                
+                let allNotes = [];
+                sources.forEach(s => allNotes.push(...s.notes));
+                allNotes = [...new Set(allNotes)].sort((a,b)=>a-b);
+                if (allNotes.length === 0) return;
+
+                if (this.lastVoice) this.lastVoice.release();
+                const noteMidi = allNotes[this.currentStep % allNotes.length];
+                this.lastVoice = new SynthVoice(noteMidi, state.engine, false);
+                state.activeNotes.push({midi: noteMidi, time: Date.now(), isBass: false});
+
+                if (this.currentStep % allNotes.length === 0) {
+                     if (this.lastBassVoice) this.lastBassVoice.release();
+                     const bassMidi = sources[0].bass; 
+                     this.lastBassVoice = new SynthVoice(bassMidi, 'sawtooth', true);
+                     state.activeNotes.push({midi: bassMidi, time: Date.now(), isBass: true});
+                }
+                this.currentStep++;
+            }
+        }
+        const arp = new Arpeggiator();
+
+        const btnArp = document.getElementById('btn-arp');
+        const knobArp = document.getElementById('arp-toggle-knob');
+        btnArp.addEventListener('click', () => {
+            state.isArpActive = !state.isArpActive;
+            if(state.isArpActive) {
+                btnArp.classList.replace('bg-slate-600', 'bg-fuchsia-500'); knobArp.style.transform = 'translateX(20px)';
+            } else {
+                btnArp.classList.replace('bg-fuchsia-500', 'bg-slate-600'); knobArp.style.transform = 'translateX(0)'; arp.stop();
+            }
+        });
+        document.getElementById('arp-rate').addEventListener('change', () => { if(state.isArpActive) arp.updateRate(); });
+
+        class DrumMachine {
+            constructor() {
+                this.intervalId = null; this.step = 0; this.currentPattern = 'house';
+                this.patterns = {
+                    house: [ {k:1,h:1},{h:0},{h:1},{h:0}, {s:1,h:1},{h:0},{h:1},{h:0}, {k:1,h:1},{h:0},{h:1},{h:0}, {s:1,h:1},{h:0},{h:1},{h:0} ],
+                    trap: [ {k:1,h:1},{h:1},{h:1},{h:1}, {s:1,h:1},{h:1},{h:1},{h:1}, {k:1,h:1},{k:1,h:1},{h:1},{h:1}, {s:1,h:1},{h:1},{h:1},{h:1} ],
+                    motorik: [ {k:1,h:1},{h:1},{k:1,s:1,h:1},{h:1}, {k:1,h:1},{h:1},{k:1,s:1,h:1},{h:1}, {k:1,h:1},{h:1},{k:1,s:1,h:1},{h:1}, {k:1,h:1},{h:1},{k:1,s:1,h:1},{h:1} ],
+                    postpunk: [ {k:1,h:1},{h:0},{s:1,h:1},{h:0}, {k:1,h:1},{k:1,h:0},{s:1,h:1},{h:1}, {k:1,h:1},{h:0},{s:1,h:1},{h:0}, {k:1,h:1},{k:1,h:0},{s:1,h:1},{h:1} ]
+                };
+            }
+            playKick() {
+                const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+                osc.connect(gain); gain.connect(masterGain);
+                osc.frequency.setValueAtTime(150, audioCtx.currentTime); osc.frequency.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+                gain.gain.setValueAtTime(1, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.5);
+            }
+            playSnare() {
+                const buf = audioCtx.createBuffer(1, audioCtx.sampleRate*0.2, audioCtx.sampleRate);
+                const data = buf.getChannelData(0); for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1;
+                const src = audioCtx.createBufferSource(); src.buffer = buf;
+                const f = audioCtx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1000;
+                const g = audioCtx.createGain(); g.gain.setValueAtTime(0.5, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+                src.connect(f); f.connect(g); g.connect(masterGain); src.start();
+            }
+            playHihat() {
+                const buf = audioCtx.createBuffer(1, audioCtx.sampleRate*0.05, audioCtx.sampleRate);
+                const data = buf.getChannelData(0); for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1;
+                const src = audioCtx.createBufferSource(); src.buffer = buf;
+                const f = audioCtx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7000;
+                const g = audioCtx.createGain(); g.gain.setValueAtTime(0.2, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.05);
+                src.connect(f); f.connect(g); g.connect(masterGain); src.start();
+            }
+            tick() {
+                if(!audioCtx) return;
+                const beat = this.patterns[this.currentPattern][this.step];
+                if(beat.k) this.playKick(); if(beat.s) this.playSnare(); if(beat.h) this.playHihat();
+                this.step = (this.step + 1) % 16;
+            }
+            toggle() {
+                if(state.isPlayingDrums) { clearInterval(this.intervalId); state.isPlayingDrums = false; }
+                else { this.step = 0; this.intervalId = setInterval(()=>this.tick(), (60000/state.bpm)/4); state.isPlayingDrums = true; }
+            }
+            setPattern(p) { this.currentPattern = p; }
+        }
+        const drums = new DrumMachine();
+        document.getElementById('btn-drums').addEventListener('click', () => {
+            drums.toggle();
+            const btn = document.getElementById('btn-drums'); const knob = document.getElementById('drum-toggle-knob');
+            if(state.isPlayingDrums) { btn.classList.replace('bg-slate-600', 'bg-fuchsia-500'); knob.style.transform = 'translateX(20px)'; }
+            else { btn.classList.replace('bg-fuchsia-500', 'bg-slate-600'); knob.style.transform = 'translateX(0)'; }
+        });
+
+        // Visualizer Canvas Loop
+        const canvas = document.getElementById('visualizer-canvas');
+        const ctx = canvas.getContext('2d');
+        function drawVisualizer() {
+            canvas.width = canvas.parentElement.clientWidth; canvas.height = canvas.parentElement.clientHeight;
+            ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const numKeys = 48; const keyHeight = canvas.height / numKeys;
+            ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+            for(let i=0; i<=numKeys; i++) { ctx.beginPath(); ctx.moveTo(0, i * keyHeight); ctx.lineTo(canvas.width, i * keyHeight); ctx.stroke(); }
+
+            const now = Date.now();
+            state.activeNotes = state.activeNotes.filter(n => now - n.time < 2000);
+
+            state.activeNotes.forEach(note => {
+                const relativeMidi = Math.max(0, Math.min(note.midi - 36, numKeys - 1));
+                const y = canvas.height - (relativeMidi * keyHeight) - keyHeight;
+                const x = ((now - note.time) / 2000) * canvas.width;
+                
+                ctx.shadowBlur = 10; ctx.shadowColor = note.isBass ? '#3b82f6' : '#d946ef';
+                ctx.fillStyle = note.isBass ? '#60a5fa' : '#e879f9';
+                ctx.fillRect(x, y + 1, 24, Math.max(2, keyHeight - 2));
+                ctx.shadowBlur = 0;
+            });
+            requestAnimationFrame(drawVisualizer);
+        }
+    </script>
+</body>
+</html>
